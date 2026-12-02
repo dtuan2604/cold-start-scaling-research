@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="360" viewBox="0 0 800 360">
+<rect width="100%" height="100%" fill="white"/>
+<text x="400.0" y="24" text-anchor="middle" font-family="sans-serif" font-size="16">Calibration queue growth by offered rate</text>
+<line x1="70" y1="45" x2="70" y2="305" stroke="#333"/>
+<line x1="70" y1="305" x2="770" y2="305" stroke="#333"/>
+<text x="400.0" y="355" text-anchor="middle" font-family="sans-serif" font-size="12">offered new flows/s</text>
+<text x="70.00" y="318" text-anchor="middle" font-family="sans-serif" font-size="10">0.0</text>
+<text x="65" y="308.00" text-anchor="end" font-family="sans-serif" font-size="10">-19.2</text>
+<text x="210.00" y="318" text-anchor="middle" font-family="sans-serif" font-size="10">1.5</text>
+<text x="65" y="256.00" text-anchor="end" font-family="sans-serif" font-size="10">7.7</text>
+<text x="350.00" y="318" text-anchor="middle" font-family="sans-serif" font-size="10">2.9</text>
+<text x="65" y="204.00" text-anchor="end" font-family="sans-serif" font-size="10">34.7</text>
+<text x="490.00" y="318" text-anchor="middle" font-family="sans-serif" font-size="10">4.4</text>
+<text x="65" y="152.00" text-anchor="end" font-family="sans-serif" font-size="10">61.7</text>
+<text x="630.00" y="318" text-anchor="middle" font-family="sans-serif" font-size="10">5.9</text>
+<text x="65" y="100.00" text-anchor="end" font-family="sans-serif" font-size="10">88.7</text>
+<text x="770.00" y="318" text-anchor="middle" font-family="sans-serif" font-size="10">7.4</text>
+<text x="65" y="48.00" text-anchor="end" font-family="sans-serif" font-size="10">115.7</text>
+<circle cx="303.33" cy="268.00" r="3" fill="#2563eb"/>
+<circle cx="303.33" cy="267.48" r="3" fill="#2563eb"/>
+<circle cx="303.33" cy="268.07" r="3" fill="#2563eb"/>
+<circle cx="770.00" cy="286.58" r="3" fill="#2563eb"/>
+<circle cx="770.00" cy="267.70" r="3" fill="#2563eb"/>
+<circle cx="770.00" cy="65.27" r="3" fill="#2563eb"/>
+<circle cx="770.00" cy="270.76" r="3" fill="#2563eb"/>
+<circle cx="770.00" cy="301.63" r="3" fill="#2563eb"/>
+<circle cx="770.00" cy="268.56" r="3" fill="#2563eb"/>
+<circle cx="303.33" cy="268.13" r="3" fill="#2563eb"/>
+<circle cx="303.33" cy="267.74" r="3" fill="#2563eb"/>
+<circle cx="303.33" cy="267.69" r="3" fill="#2563eb"/>
+<circle cx="303.33" cy="267.98" r="3" fill="#2563eb"/>
+<circle cx="303.33" cy="268.13" r="3" fill="#2563eb"/>
+<circle cx="303.33" cy="266.86" r="3" fill="#2563eb"/>
+<circle cx="303.33" cy="267.03" r="3" fill="#2563eb"/>
+<circle cx="303.33" cy="268.08" r="3" fill="#2563eb"/>
+<circle cx="303.33" cy="267.58" r="3" fill="#2563eb"/>
+<circle cx="303.33" cy="267.33" r="3" fill="#2563eb"/>
+<circle cx="70" cy="328" r="3" fill="#2563eb"/>
+<text x="78" y="332" font-family="sans-serif" font-size="11">NF2-A queue growth</text>
+<circle cx="303.33" cy="267.93" r="3" fill="#dc2626"/>
+<circle cx="303.33" cy="267.93" r="3" fill="#dc2626"/>
+<circle cx="303.33" cy="267.93" r="3" fill="#dc2626"/>
+<circle cx="770.00" cy="267.93" r="3" fill="#dc2626"/>
+<circle cx="770.00" cy="267.82" r="3" fill="#dc2626"/>
+<circle cx="770.00" cy="267.93" r="3" fill="#dc2626"/>
+<circle cx="770.00" cy="267.18" r="3" fill="#dc2626"/>
+<circle cx="770.00" cy="267.93" r="3" fill="#dc2626"/>
+<circle cx="770.00" cy="268.36" r="3" fill="#dc2626"/>
+<circle cx="303.33" cy="267.93" r="3" fill="#dc2626"/>
+<circle cx="303.33" cy="267.93" r="3" fill="#dc2626"/>
+<circle cx="303.33" cy="267.93" r="3" fill="#dc2626"/>
+<circle cx="303.33" cy="267.93" r="3" fill="#dc2626"/>
+<circle cx="303.33" cy="267.93" r="3" fill="#dc2626"/>
+<circle cx="303.33" cy="267.93" r="3" fill="#dc2626"/>
+<circle cx="303.33" cy="267.93" r="3" fill="#dc2626"/>
+<circle cx="303.33" cy="267.93" r="3" fill="#dc2626"/>
+<circle cx="303.33" cy="267.93" r="3" fill="#dc2626"/>
+<circle cx="303.33" cy="267.93" r="3" fill="#dc2626"/>
+<circle cx="250" cy="328" r="3" fill="#dc2626"/>
+<text x="258" y="332" font-family="sans-serif" font-size="11">NF2-B queue growth</text>
+</svg>

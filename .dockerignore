@@ -1,0 +1,6 @@
+.git
+__pycache__
+*.py[cod]
+.DS_Store
+results
+data/generated

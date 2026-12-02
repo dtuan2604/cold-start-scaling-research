@@ -1,0 +1,327 @@
+name: sfc-phase2
+
+x-nf-environment: &nf-environment
+  RUN_ID: ${RUN_ID:-phase2-smoke}
+  DATA_PORT: "9000"
+  HEALTH_PORT: "8081"
+  QUEUE_MAX: "1024"
+  LOG_QUEUE_MAX: "8192"
+  FLOW_IDLE_TTL_SEC: "15"
+
+x-log-volume: &log-volume
+  type: bind
+  source: ${RESULTS_DIR:-./results/phase2-smoke}
+  target: /results
+
+x-trace-volume: &trace-volume
+  type: bind
+  source: ${TRACE_DIR:-./data/generated}
+  target: /traces
+  read_only: true
+
+x-healthcheck: &healthcheck
+  test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/healthz', timeout=1)"]
+  interval: 500ms
+  timeout: 1s
+  retries: 40
+  start_period: 1s
+
+services:
+  receiver:
+    image: sfc-receiver:phase1
+    build:
+      context: .
+      dockerfile: traffic/Dockerfile
+    environment:
+      INSTANCE_ID: receiver
+      RUN_ID: ${RUN_ID:-phase2-smoke}
+      DATA_PORT: "9000"
+      LOG_QUEUE_MAX: "8192"
+      LOG_PATH: /results/receiver.jsonl
+    networks: [net_receiver]
+    volumes: [*log-volume]
+    stop_grace_period: 10s
+
+  link_gateway:
+    image: sfc-link:phase2
+    build:
+      context: .
+      dockerfile: link/Dockerfile
+    cap_add: [NET_ADMIN]
+    environment:
+      INSTANCE_ID: link_gateway
+      RUN_ID: ${RUN_ID:-phase2-smoke}
+      A_DATA_PORT: "9000"
+      B_DATA_PORT: "9001"
+      HEALTH_PORT: "8081"
+      NET_A_CIDR: 172.30.10.0/24
+      NET_B_CIDR: 172.30.20.0/24
+      ONE_WAY_DELAY_MS: ${ONE_WAY_DELAY_MS:-0}
+      QUEUE_MAX: "2048"
+      LOG_QUEUE_MAX: "8192"
+      LOG_PATH: /results/link_gateway.jsonl
+      ROUTE_TABLE_JSON: >-
+        {"nf1_b":{"endpoint":"nf1_b:9000","side":"B"},"nf2_b":{"endpoint":"nf2_b:9000","side":"B"},"nf3_a":{"endpoint":"nf3_a:9000","side":"A"}${CALIBRATION_PROBE_ROUTES:-}}
+      DROP_UID: "10001"
+      DROP_GID: "10001"
+    networks:
+      net_a:
+        ipv4_address: 172.30.10.254
+      net_b:
+        ipv4_address: 172.30.20.254
+    volumes: [*log-volume]
+    healthcheck: *healthcheck
+    stop_grace_period: 10s
+
+  phase2_sender:
+    image: sfc-receiver:phase1
+    command: ["python", "-m", "traffic.phase2_sender"]
+    environment:
+      INSTANCE_ID: phase2_sender
+      RUN_ID: ${RUN_ID:-phase2-smoke}
+      CONTROL_PORT: "8082"
+      INGRESS_SERVICE: ingress_dispatcher:9000
+      GATEWAY_SERVICE: link_gateway:9000
+      LOG_QUEUE_MAX: "8192"
+      LOG_PATH: /results/sender.jsonl
+    networks: [net_a]
+    ports: ["127.0.0.1:18200:8082/tcp"]
+    volumes: [*log-volume]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8082/healthz', timeout=1)"]
+      interval: 500ms
+      timeout: 1s
+      retries: 40
+      start_period: 1s
+    stop_grace_period: 10s
+
+  phase3_replay:
+    profiles: [phase3]
+    image: sfc-receiver:phase1
+    command: ["python", "-m", "traffic.replay"]
+    environment:
+      INSTANCE_ID: phase3_replay
+      RUN_ID: ${RUN_ID:-phase3-replay}
+      CONTROL_PORT: "8082"
+      INGRESS_SERVICE: ingress_dispatcher:9000
+      TRACE_FILE: /traces/${TRACE_FILE_NAME:-trace.jsonl}
+      TRACE_MANIFEST: /traces/${TRACE_MANIFEST_NAME:-trace.manifest.json}
+      LOG_QUEUE_MAX: "65536"
+      LOG_PATH: /results/replay.jsonl
+    networks: [net_a]
+    ports: ["127.0.0.1:18200:8082/tcp"]
+    volumes: [*log-volume, *trace-volume]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8082/healthz', timeout=1)"]
+      interval: 500ms
+      timeout: 1s
+      retries: 40
+      start_period: 1s
+    stop_grace_period: 10s
+
+  phase4_probe:
+    profiles: [phase4]
+    image: sfc-receiver:phase1
+    command: ["python", "-m", "traffic.phase2_sender"]
+    environment:
+      INSTANCE_ID: phase4_probe
+      RUN_ID: ${RUN_ID:-phase4-probe}
+      CONTROL_PORT: "8083"
+      INGRESS_SERVICE: ingress_dispatcher:9000
+      GATEWAY_SERVICE: link_gateway:9000
+      LOG_QUEUE_MAX: "8192"
+      LOG_PATH: /results/probe.jsonl
+    networks: [net_a]
+    ports: ["127.0.0.1:18203:8083/tcp"]
+    volumes: [*log-volume]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8083/healthz', timeout=1)"]
+      interval: 500ms
+      timeout: 1s
+      retries: 40
+      start_period: 1s
+    stop_grace_period: 10s
+
+  rtt_probe_b:
+    profiles: [phase3]
+    image: sfc-receiver:phase1
+    command: ["python", "-m", "traffic.rtt_probe", "echo"]
+    environment:
+      RUN_ID: ${RUN_ID:-phase3-rtt}
+    networks: [net_b]
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/sfc-rtt-ready"]
+      interval: 100ms
+      timeout: 1s
+      retries: 50
+      start_period: 100ms
+    stop_grace_period: 5s
+
+  ingress_dispatcher:
+    image: sfc-dispatcher:phase2
+    build:
+      context: .
+      dockerfile: steering/Dockerfile
+    environment:
+      <<: *nf-environment
+      INSTANCE_ID: ingress_dispatcher
+      DISPATCHER_ROLE: ingress
+      SERVER_SIDE: A
+      A_SERVICE: nf1_a:9000
+      A_DESTINATION: nf1_a
+      B_DESTINATION: nf1_b
+      GATEWAY_SERVICE: link_gateway:9000
+      LOG_PATH: /results/dispatcher_ingress.jsonl
+    networks: [net_a]
+    ports: ["127.0.0.1:18101:8081/tcp"]
+    volumes: [*log-volume]
+    healthcheck: *healthcheck
+    stop_grace_period: 10s
+
+  ids_dispatcher:
+    image: sfc-dispatcher:phase2
+    environment:
+      <<: *nf-environment
+      INSTANCE_ID: ids_dispatcher
+      DISPATCHER_ROLE: ids
+      SERVER_SIDE: A
+      A_SERVICE: nf2_a:9000
+      A_DESTINATION: nf2_a
+      B_DESTINATION: nf2_b
+      GATEWAY_SERVICE: link_gateway:9000
+      LOG_PATH: /results/dispatcher_ids.jsonl
+    networks: [net_a]
+    ports: ["127.0.0.1:18102:8081/tcp"]
+    volumes: [*log-volume]
+    healthcheck: *healthcheck
+    stop_grace_period: 10s
+
+  nf1_a:
+    image: sfc-firewall:phase1
+    build:
+      context: .
+      dockerfile: nf/Dockerfile.firewall
+    cpus: ${NF_CPU_LIMIT:-0.50}
+    environment:
+      <<: *nf-environment
+      INSTANCE_ID: nf1_a
+      SERVER_SIDE: A
+      UPSTREAM_SERVICE: ingress_dispatcher
+      NEXT_SERVICE: ids_dispatcher:9000
+      NEXT_SERVICE_NAME: ids_dispatcher
+      LOG_PATH: /results/nf1_a.jsonl
+      DENY_SOURCE_IPS: 192.0.2.66
+      DENY_DST_PORTS: "23"
+    networks: [net_a]
+    volumes: [*log-volume]
+    healthcheck: *healthcheck
+    stop_grace_period: 10s
+
+  nf2_a:
+    image: sfc-ids:phase1
+    build:
+      context: .
+      dockerfile: nf/Dockerfile.ids
+    cpus: ${NF_CPU_LIMIT:-0.50}
+    environment:
+      <<: *nf-environment
+      INSTANCE_ID: nf2_a
+      SERVER_SIDE: A
+      UPSTREAM_SERVICE: ids_dispatcher
+      NEXT_SERVICE: nf3_a:9000
+      NEXT_SERVICE_NAME: nf3_a
+      LOG_PATH: /results/nf2_a.jsonl
+      SIGNATURE_SET: MALWARE_TEST
+      ALERT_THRESHOLD: "5"
+      CPU_WORK_PROFILE: ${CPU_WORK_PROFILE:-off}
+    networks: [net_a]
+    volumes: [*log-volume]
+    healthcheck: *healthcheck
+    stop_grace_period: 10s
+
+  nf3_a:
+    image: sfc-monitor:phase1
+    build:
+      context: .
+      dockerfile: nf/Dockerfile.monitor
+    cpus: ${NF_CPU_LIMIT:-0.50}
+    environment:
+      <<: *nf-environment
+      INSTANCE_ID: nf3_a
+      SERVER_SIDE: A
+      UPSTREAM_SERVICE: nf2_a
+      NEXT_SERVICE: receiver:9000
+      NEXT_SERVICE_NAME: receiver
+      LOG_PATH: /results/nf3_a.jsonl
+    networks: [net_a, net_receiver]
+    volumes: [*log-volume]
+    healthcheck: *healthcheck
+    stop_grace_period: 10s
+
+  nf1_b:
+    profiles: [replicas]
+    image: sfc-firewall:phase1
+    cpus: ${NF_CPU_LIMIT:-0.50}
+    environment:
+      <<: *nf-environment
+      INSTANCE_ID: nf1_b
+      SERVER_SIDE: B
+      UPSTREAM_SERVICE: ingress_dispatcher
+      NEXT_SERVICE: nf2_b:9000
+      NEXT_SERVICE_NAME: nf2_b
+      LOG_PATH: /results/nf1_b.jsonl
+      DENY_SOURCE_IPS: 192.0.2.66
+      DENY_DST_PORTS: "23"
+    networks: [net_b]
+    volumes: [*log-volume]
+    healthcheck: *healthcheck
+    stop_grace_period: 10s
+
+  nf2_b:
+    profiles: [replicas]
+    image: sfc-ids:phase1
+    cpus: ${NF_CPU_LIMIT:-0.50}
+    environment:
+      <<: *nf-environment
+      INSTANCE_ID: nf2_b
+      SERVER_SIDE: B
+      UPSTREAM_SERVICE: ${NF2_B_UPSTREAM_SERVICE:-nf1_b}
+      NEXT_SERVICE: ${NF2_B_NEXT_SERVICE:-nf3_b:9000}
+      NEXT_SERVICE_NAME: ${NF2_B_NEXT_SERVICE_NAME:-nf3_b}
+      LOG_PATH: /results/nf2_b.jsonl
+      SIGNATURE_SET: MALWARE_TEST
+      ALERT_THRESHOLD: "5"
+      CPU_WORK_PROFILE: ${CPU_WORK_PROFILE:-off}
+    networks: [net_b]
+    volumes: [*log-volume]
+    healthcheck: *healthcheck
+    stop_grace_period: 10s
+
+  nf3_b:
+    profiles: [replicas]
+    image: sfc-monitor:phase1
+    cpus: ${NF_CPU_LIMIT:-0.50}
+    environment:
+      <<: *nf-environment
+      INSTANCE_ID: nf3_b
+      SERVER_SIDE: B
+      UPSTREAM_SERVICE: nf2_b
+      NEXT_SERVICE: receiver:9000
+      NEXT_SERVICE_NAME: receiver
+      LOG_PATH: /results/nf3_b.jsonl
+    networks: [net_b, net_receiver]
+    volumes: [*log-volume]
+    healthcheck: *healthcheck
+    stop_grace_period: 10s
+
+networks:
+  net_a:
+    driver: bridge
+    ipam:
+      config: [{subnet: 172.30.10.0/24}]
+  net_b:
+    driver: bridge
+    ipam:
+      config: [{subnet: 172.30.20.0/24}]
+  net_receiver:
+    driver: bridge

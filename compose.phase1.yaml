@@ -1,0 +1,135 @@
+name: sfc-phase1
+
+x-nf-environment: &nf-environment
+  RUN_ID: ${RUN_ID:-phase1-smoke}
+  DATA_PORT: "9000"
+  HEALTH_PORT: "8081"
+  QUEUE_MAX: "1024"
+  LOG_QUEUE_MAX: "8192"
+  FLOW_IDLE_TTL_SEC: "15"
+  SERVER_SIDE: A
+
+x-nf-healthcheck: &nf-healthcheck
+  interval: 1s
+  timeout: 1s
+  retries: 20
+  start_period: 2s
+
+services:
+  receiver:
+    image: sfc-receiver:phase1
+    build:
+      context: .
+      dockerfile: traffic/Dockerfile
+    environment:
+      INSTANCE_ID: receiver
+      UPSTREAM_SERVICE: nf3_a
+      RUN_ID: ${RUN_ID:-phase1-smoke}
+      DATA_PORT: "9000"
+      LOG_QUEUE_MAX: "8192"
+      LOG_PATH: /results/receiver.jsonl
+    networks: [phase1_net]
+    volumes:
+      - type: bind
+        source: ${RESULTS_DIR:-./results/phase1-smoke}
+        target: /results
+    stop_grace_period: 10s
+
+  nf3_a:
+    image: sfc-monitor:phase1
+    build:
+      context: .
+      dockerfile: nf/Dockerfile.monitor
+    environment:
+      <<: *nf-environment
+      INSTANCE_ID: nf3_a
+      UPSTREAM_SERVICE: nf2_a
+      NEXT_SERVICE: receiver:9000
+      NEXT_SERVICE_NAME: receiver
+      LOG_PATH: /results/nf3_a.jsonl
+    networks: [phase1_net]
+    ports:
+      - "127.0.0.1:18083:8081/tcp"
+    volumes:
+      - type: bind
+        source: ${RESULTS_DIR:-./results/phase1-smoke}
+        target: /results
+    depends_on:
+      receiver:
+        condition: service_started
+    healthcheck:
+      <<: *nf-healthcheck
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/healthz', timeout=1)"]
+    stop_grace_period: 10s
+
+  nf2_a:
+    image: sfc-ids:phase1
+    build:
+      context: .
+      dockerfile: nf/Dockerfile.ids
+    environment:
+      <<: *nf-environment
+      INSTANCE_ID: nf2_a
+      UPSTREAM_SERVICE: nf1_a
+      NEXT_SERVICE: nf3_a:9000
+      NEXT_SERVICE_NAME: nf3_a
+      LOG_PATH: /results/nf2_a.jsonl
+      SIGNATURE_SET: MALWARE_TEST
+      ALERT_THRESHOLD: "5"
+    networks: [phase1_net]
+    ports:
+      - "127.0.0.1:18082:8081/tcp"
+    volumes:
+      - type: bind
+        source: ${RESULTS_DIR:-./results/phase1-smoke}
+        target: /results
+    depends_on:
+      nf3_a:
+        condition: service_healthy
+    healthcheck:
+      <<: *nf-healthcheck
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/healthz', timeout=1)"]
+    stop_grace_period: 10s
+
+  nf1_a:
+    image: sfc-firewall:phase1
+    build:
+      context: .
+      dockerfile: nf/Dockerfile.firewall
+    environment:
+      <<: *nf-environment
+      INSTANCE_ID: nf1_a
+      UPSTREAM_SERVICE: smoke_sender
+      NEXT_SERVICE: nf2_a:9000
+      NEXT_SERVICE_NAME: nf2_a
+      LOG_PATH: /results/nf1_a.jsonl
+      DENY_SOURCE_IPS: 192.0.2.66
+      DENY_DST_PORTS: "23"
+    networks: [phase1_net]
+    ports:
+      - "127.0.0.1:19000:9000/udp"
+      - "127.0.0.1:18081:8081/tcp"
+    volumes:
+      - type: bind
+        source: ${RESULTS_DIR:-./results/phase1-smoke}
+        target: /results
+    depends_on:
+      nf2_a:
+        condition: service_healthy
+    healthcheck:
+      <<: *nf-healthcheck
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/healthz', timeout=1)"]
+    stop_grace_period: 10s
+
+  clock_probe:
+    image: sfc-receiver:phase1
+    profiles: [test]
+    command: ["python", "-m", "traffic.clock_probe"]
+    networks: [phase1_net]
+    depends_on:
+      nf1_a:
+        condition: service_healthy
+
+networks:
+  phase1_net:
+    driver: bridge

@@ -1,0 +1,108 @@
+\section{Results and Finding}
+\subsection{Experiment Validation}
+The final dataset contains 180 valid runs. Traffic replay remained close to its planned schedule. The mean P99 sender lateness was 2.887~ms, and even the worst accepted run sent 99.498\% of its packets within 10~ms of their scheduled times. All accepted runs passed the packet-count, NF-order, flow-affinity, logging, resource-sampling, and topology checks. The nominal inter-server RTT targets were 0.5, 2, and 5~ms. The corresponding mean measured RTT during the main runs were 1.848, 3.677, and 6.712~ms, respectively.
+
+S1 enabled steering a median of 17.189~s after the overload trigger, with a range of 16.496--18.192~s. Its first successful offload occurred after a median of 17.912~s. S2 required more containers and enabled steering after a median of 20.217~s, with a range of 19.664--21.613~s. Its first successful offload occurred after a median of 21.342~s. These measurements mean that the 4-second and 8-second overloads ended before either strategy could offload traffic. The 15.5-second overload also usually ended before steering became available, while the 31-second overload left time for new flows to use the added capacity.
+
+\subsection{Effect of Overload Duration}
+
+Figure~\ref{fig:duration-results} shows the correct, on-time processing percentage over the combined overload and recovery period. At 4 seconds, the mean results were 95.43\% for S0, 95.25\% for S1, and 94.79\% for S2. At 8 seconds, the results were 90.32\%, 89.75\%, and 89.61\%, respectively. Scaling did not improve mean service at either duration because the additional capacity was not ready before the overload ended. At 15.5 seconds, S0 achieved 82.99\% correct and on-time processing, compared with 80.75\% for S1 and 81.70\% for S2. The paired mean changes relative to S0 were $-2.24$ percentage points for S1 and $-1.29$ points for S2. Thus, starting replicas added cost without improving mean service when the burst ended before steering became available.
+
+The result changed at 31 seconds. S0 achieved 72.66\%, while S1 reached 84.90\% and S2 reached 80.50\%. Relative to paired S0 runs, the mean correct, on-time service increased by 12.24 percentage points for S1 and by 7.84 points for S2. Figure~\ref{fig:duration-opportunity} shows why this crossover occurred: only the 31-second overload left a meaningful opportunity for new flows to use the scaled path after readiness. These results support the bounded conclusion that, under the tested workload, the benefit of cold-start scaling depended on overload duration relative to readiness and the availability of eligible new flows.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]
+        {figures/h1-correct-on-time.png}
+    \caption{Correct, on-time processing over the overload and recovery period. Points show means across five seed-level averages, and error bars show one sample standard deviation. The dashed line is the predeclared 99\% service target.}
+    \label{fig:duration-results}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]
+        {figures/usable_scaling_opportunity_mean_sd.png}
+    \caption{Allowed flows assigned to the scaled path during the overload after steering became available. Points show means across five traffic seeds, and error bars show one sample standard deviation. Only the 31-second overload provided a meaningful during-overload offloading opportunity.}
+    \label{fig:duration-opportunity}
+\end{figure}
+
+\subsection{Effect of Inter-Server RTT}
+
+Before comparing latency, I verified that the intended paths were used. Across all runs, offloaded S1 packets had exactly two A--B gateway crossings, while offloaded S2 packets had exactly one. Two flows on the readiness boundary were assigned differently between the strategies and were excluded from the primary matched comparison, leaving 1,341 common post-readiness flows assigned to Server B under both S1 and S2.
+
+To examine whether S1's extra crossing created a growing delay cost, I compared the same post-readiness B-path flows under S1 and S2. The mean S1-minus-S2 flow-p95 latency gaps were $-5.608$~ms at the nominal 0.5~ms RTT, $0.397$~ms at 2~ms, and $-4.483$~ms at 5~ms. The estimated trend was $-0.165$~ms of latency gap per millisecond of measured RTT. Because the gaps changed direction rather than increasing with RTT, the experiment did not show a consistent relationship between increasing inter-server delay and S1's relative latency. The effect of RTT therefore remained unresolved within the tested range.
+
+Figure~\ref{fig:rtt-results} focuses on the 31-second condition because it was the only duration with a meaningful during-overload offloading opportunity. Across measured RTT floors of 1.84, 3.69, and 6.89~ms, correct, on-time service remained nearly flat: S1 averaged 84.61\%, 84.56\%, and 85.54\%, while S2 averaged 80.06\%, 80.33\%, and 81.12\%. For the same 958 matched B-path flows, the ordering of typical per-flow p95 latency also changed across RTT levels instead of showing a consistent S1 disadvantage. Thus, the experiment verified the two-versus-one-crossing mechanism but did not establish that increasing RTT degraded S1 more than S2 within the tested range.
+
+An exploratory packet-level decomposition showed why the tail-latency result was inconsistent. The measured interval for S1's additional B-to-A crossing increased from 2.344 to 3.778 to 4.290~ms across the three RTT settings. The paired per-flow median-latency gap also increased monotonically from 1.401 to 3.111 to 3.677~ms. The p95 statistic behaved differently because each flow contained only 20 packets, making its p95 depend mainly on its two slowest packets. The p95-driving second-slowest packet was the same packet under S1 and S2 for only 5.3--9.5\% of flows, and the two slowest-packet sets overlapped for only 25.5--30.3\%. Across the 15 blocks, the p95 gap was more closely associated with non-gateway tail variation than with gateway-path variation. Therefore, the extra crossing had a measurable central-latency cost, but independent queueing and scheduling spikes in the separate S1 and S2 runs masked that small monotonic signal in the p95 endpoint. This is a post-collection explanation, not a replacement for the primary p95 result.
+
+\begin{figure*}[t]
+    \centering
+    \begin{minipage}[t]{0.49\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]
+            {figures/h2_31s_service_by_rtt.png}
+        \small (a) Whole-episode correct, on-time service.
+    \end{minipage}
+    \hfill
+    \begin{minipage}[t]{0.49\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]
+            {figures/h2_31s_matched_latency_by_rtt.png}
+        \small (b) Typical p95 latency for matched B-path flows.
+    \end{minipage}
+    \caption{Service and matched-flow latency across measured RTT levels for the 31-second overload. Points show means and error bars show one sample standard deviation across five seeds. Panel (b) uses the block median of per-flow p95 latency for the same 958 post-readiness flows under S1 and S2.}
+    \label{fig:rtt-results}
+\end{figure*}
+
+\subsection{Resource Cost and Service Target}
+
+Table~\ref{tab:resource-results} compares how much of the reserved replica capacity was actually used from the overload trigger through the end of the scheduled recovery period. S0 is not included because it starts no replica. Both scaling strategies reserved more capacity than they consumed at every duration, although utilization increased as the overload became longer.
+
+\begin{table*}[t]
+\caption{Estimated Replica Capacity Utilization by Overload Duration}
+\label{tab:resource-results}
+\centering
+\footnotesize
+\begin{tabular}{rrrrrr}
+\hline
+\textbf{duration (s)} &
+\textbf{strategy} &
+\textbf{Replica CPU-s} &
+\textbf{Reserved core-s} &
+\textbf{Utilized (\%)} &
+\textbf{Unused (\%)} \\
+\hline
+4.0  & S1 &  3.92 & 11.06 & 35.4 & 64.6 \\
+4.0  & S2 & 11.49 & 31.60 & 36.4 & 63.6 \\
+8.0  & S1 &  5.23 & 13.10 & 39.9 & 60.1 \\
+8.0  & S2 & 14.39 & 37.86 & 38.0 & 62.0 \\
+15.5 & S1 &  6.99 & 16.74 & 41.8 & 58.2 \\
+15.5 & S2 & 19.45 & 48.84 & 39.8 & 60.2 \\
+31.0 & S1 & 12.16 & 24.38 & 49.9 & 50.1 \\
+31.0 & S2 & 31.42 & 71.75 & 43.8 & 56.2 \\
+\hline
+\end{tabular}
+\begin{minipage}{0.96\textwidth}
+\footnotesize
+\emph{Note:} Values are means across 15 runs per duration and strategy. The window begins at the overload trigger and ends at the final packet scheduled in recovery. Replica CPU-seconds are estimated from periodic CPU samples; reserved core-seconds use the configured replica CPU allocations over the same window. S0 has no replica, so these measures are not applicable.
+\end{minipage}
+\end{table*}
+
+Estimated utilization increased from 35.4\% to 49.9\% for S1 and from 36.4\% to 43.8\% for S2 between the 4-second and 31-second overloads. Even at 31 seconds, at least half of the reserved replica capacity remained unused. Averaged across all main runs, S1 also used less replica memory than S2 (43.91 versus 129.47~MiB peak sum) but generated more inter-server traffic (537.3 versus 236.2~KiB per run) because its offloaded allowed packets crossed the gateway twice. These measurements show a compute--network trade-off: S1 had the lower replica cost, while S2 reduced A--B traffic by keeping the offloaded chain together.
+
+The predeclared service target was 99\% correct and on time. None of the observed strategy means reached that target in any of the 12 duration--RTT cells. S1 and S2 improved mean service during the 31-second overload, but neither fully resolved the calibrated overload. Therefore, the experiment does not support recommending one strategy as universally sufficient for the proposed service level.
+
+\section{Discussion and Limitations}
+
+The results show that adding capacity is useful only when it becomes available in time. The 4-second and 8-second overloads ended before either scaled path was ready, and the 15.5-second overload usually ended before steering was enabled. Only the 31-second overload provided enough time for new flows to use the added capacity, as shown in Fig.~\ref{fig:duration-opportunity}. This explains why scaling helped only during the longest burst.
+
+S1 produced the largest service improvement at 31 seconds while starting only one IDS replica and using fewer compute and memory resources than S2. S2 took longer to become ready because it started three containers. This does not mean that S1 is always the better strategy. Under the conditions tested here, its earlier readiness and lower replica cost mattered more than keeping the complete offloaded chain together. Table~\ref{tab:resource-results} also shows that both strategies left a large share of their reserved replica capacity unused.
+
+The inter-server-delay result was less clear for tail latency. The intended paths were verified: S1 traffic crossed between the logical servers twice, while S2 crossed once. The exploratory decomposition showed that the additional crossing and the paired median-latency gap both increased with RTT, but the per-flow p95 was usually determined by different slow packets in the separate S1 and S2 runs. Queueing and scheduling tail variation therefore masked the smaller network-delay signal in the primary p95 endpoint. This does not establish a consistent RTT-related p95 disadvantage for S1, and it does not imply that the extra crossing was free or that its cost would remain hidden at higher delays.
+
+The resource results show a separate trade-off. S1 used less replica CPU, reserved capacity, and memory, but it generated more inter-server traffic because its offloaded packets crossed the gateway twice. S2 used more compute resources but reduced A--B traffic by keeping the replicated functions together. Also, neither strategy reached the 99\% service target, even though both improved mean service during the 31-second overload. Faster startup or additional capacity may be needed to meet that target.
+
+This study has several limitations. Server A and Server B were logical Docker groups inside one Docker Desktop virtual machine, not two physical servers. The workload used synthetic fixed-size UDP packets, short flows, simple security rules, and single-worker NFs. These choices made the experiment reproducible, but the results may differ with physical servers, longer or encrypted flows, variable packet sizes, multithreaded NFs, or more complex inspection rules.
+
+Finally, scaling was triggered at the scheduled start of the overload, so real overload-detection delay was not included. The experiment also used one calibrated workload intensity, one CPU allocation, a 50\% offload policy, four burst durations, three RTT levels, and five traffic seeds. The conclusions should therefore remain limited to these tested conditions. Future work should evaluate more seeds, wider RTT ranges, different workloads, and real physical servers.
